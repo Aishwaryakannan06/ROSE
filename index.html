@@ -3,24 +3,52 @@
 <meta charset="utf-8" />
 <meta name="viewport" content="width=device-width, initial-scale=1" />
 <title>143 • A rose for you</title>
-<!-- A rose made of "I love you" in 143 languages. By Sadman, asksadman.com. Open this file in Chrome on a computer. -->
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
-<link href="https://fonts.googleapis.com/css2?family=Instrument+Serif:ital@0;1&display=block" rel="stylesheet" />
+<link href="https://fonts.googleapis.com/css2?family=Instrument+Serif:ital@0;1&display=swap" rel="stylesheet" />
 <style>
-  body {
+  html, body {
     margin: 0;
+    width: 100%;
+    height: 100%;
     background: #06030d;
     display: grid;
-    height: 100dvh;
     place-items: center;
+    overflow: hidden;
   }
   canvas {
     display: block;
     width: min(100vw, 56.25dvh);
+    max-height: 100dvh;
+    object-fit: contain;
+  }
+  #status {
+    position: fixed;
+    inset: 24px;
+    margin: auto;
+    max-width: 640px;
+    height: fit-content;
+    padding: 18px 22px;
+    border-radius: 12px;
+    background: rgba(20, 8, 24, 0.92);
+    border: 1px solid rgba(255, 172, 189, 0.35);
+    color: #ffe8ef;
+    font: 14px/1.5 ui-monospace, SFMono-Regular, Menlo, monospace;
+    white-space: pre-wrap;
+    display: none;
+    z-index: 50;
   }
 </style>
 <canvas width="1080" height="1920" aria-label="A rose made of 143 ways to say I love you."></canvas>
+<div id="status"></div>
 <script>
+const statusEl = document.getElementById("status");
+function showError(msg) {
+  statusEl.textContent = msg;
+  statusEl.style.display = "block";
+}
+window.addEventListener("error", (e) => showError(`Runtime error:\n${e.message || e.error}`));
+window.addEventListener("unhandledrejection", (e) => showError(`Promise error:\n${e.reason?.message || e.reason}`));
+
 // ---- languages.js ----
 const languages = [
   ["Bengali", "আমি তোমাকে ভালোবাসি"],
@@ -167,17 +195,14 @@ const languages = [
   ["Gujarati", "હું તને પ્રેમ કરું છું"],
   ["Basque", "Maite zaitut"],
 ];
-</script>
-<script>
+
 // ---- garden.js ----
-// Parametric flower. Distances are in stem lengths / 4, y is up.
 const surface = `
 uniform float t;
 #define PI 3.14159265
 #define S(a,b,x) smoothstep(a,b,x)
 
 float openRose(){return S(2.,12.,t);}
-
 float rise(){return S(9.,16.,t);}
 float leave(){return S(23.6,27.45,t);}
 float flight(){return S(10.6,19.,t)*(1.-leave());}
@@ -221,8 +246,6 @@ vec3 world(float i,float u,float v){
  float r=.04+.82*v;
  return vec3(cos(a)*r,.12*sin(4.*v)+.2*v-.29*v*openRose(),sin(a)*r);
 }
-
-// Follow a fixed position on an unfurling petal, including during the pullback.
 vec3 project(vec3 p){
  float a=turn(),b=tilt();
  float sweep=S(14.,22.3,t);
@@ -237,14 +260,11 @@ vec3 project(vec3 p){
  return vec3(p.xy*vec2(1.,.5625)*20./(width*d),-p.z*.09);
 }
 `;
-const vertex =
-  `#version 300 es
+const vertex = `#version 300 es
 precision highp float;
 in vec4 data;
 out vec3 coord;
-` +
-  surface +
-  `
+` + surface + `
 void main(){
  coord=data.xyz;
  gl_Position=vec4(project(world(data.x,data.y,data.z)),1.);
@@ -261,7 +281,6 @@ float hash(float v){return fract(sin(v*2.137)*7386.1);}
 void main(){
  float i=floor(coord.x+.5),u=coord.y,v=coord.z;
  bool green=i>=32.;
- // Each cell is one complete shaped line. Only the glyphs emit light.
  vec2 rows=vec2(10.,36.);
  if(i==32.) rows=vec2(91.,6.);
  if(i>32.) rows=i<36.?vec2(12.,21.):vec2(7.,9.);
@@ -274,7 +293,7 @@ void main(){
  float orient=axis.x>0.?1.:-1.;
  vec2 flip=vec2(orient,-sign(parity)*orient);
  float row=floor(grid.y);
- grid.x+=i==21.&& Math.abs(row-33.)<=1.?.336:.35*sin(row*29.+i*73.);
+ grid.x+=i==21.&&abs(row-33.)<=1.?.336:.35*sin(row*29.+i*73.);
  float col=floor(grid.x);
  float index=row*rows.x+col+i*433.;
  float id=mod(index*37.,143.);
@@ -283,7 +302,6 @@ void main(){
  vec2 tile=vec2(mod(id,8.),floor(id/8.));
  vec2 atlasSize=vec2(8.,18.);
  float ink=textureGrad(words,(tile+f)/atlasSize,du*flip/atlasSize,dv*flip/atlasSize).a;
- 
  if(debugMode==2){outColor=vec4((floor((row*rows.x+col+2.)/143.)*41.+i+1.)/255.,(id+1.)/255.,(floor(f.x*8.)+8.*floor(f.y*4.))/255.,1.);return;}
  float light=.5+.5*cos(2.4*i+u+1.7);
  float rim=pow(v,8.);
@@ -320,8 +338,8 @@ void main(){
  float brightness=1.-close;
  vec3 color=tint*(ink*lum + fine*brightness*lum*.80)*smoothstep(-.7,1.56,t);
  outColor=vec4(color, .47*close+.27);
-}
-`;
+}`;
+
 function garden(atlas, random) {
   const layer = document.createElement("canvas");
   layer.width = 1080;
@@ -332,27 +350,21 @@ function garden(atlas, random) {
     antialias: true,
     preserveDrawingBuffer: true,
   });
-  if (!gl) throw Error("This film requires WebGL 2.");
+  if (!gl) throw Error("WebGL 2 is not available in this browser/context.");
   const tex = gl.createTexture();
   gl.bindTexture(gl.TEXTURE_2D, tex);
   gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, gl.RGBA, gl.UNSIGNED_BYTE, atlas);
   gl.generateMipmap(gl.TEXTURE_2D);
-  gl.texParameteri(
-    gl.TEXTURE_2D,
-    gl.TEXTURE_MIN_FILTER,
-    gl.LINEAR_MIPMAP_LINEAR,
-  );
-  // The smaller glints sample actual letter strokes. During the approach the
-  // camera resolves their parent glyphs without a switch to a second scene.
-  const pVert =
-    `#version 300 es
+  gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR_MIPMAP_LINEAR);
+  gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE);
+  gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE);
+
+  const pVert = `#version 300 es
   precision highp float;
   in vec4 data;
   out vec3 radiance;
   out float power;
-  ` +
-    surface +
-    `
+  ` + surface + `
   void main(){
     float i=data.x,u=data.y,v=data.z,r=data.w;
     float phase=fract(r*113.05);
@@ -394,7 +406,7 @@ function garden(atlas, random) {
       [gl.VERTEX_SHADER, indices ? vertex : pVert],
       [gl.FRAGMENT_SHADER, indices ? frag : pFrag],
     ]) {
-      let shader = gl.createShader(type);
+      const shader = gl.createShader(type);
       gl.shaderSource(shader, src);
       gl.compileShader(shader);
       if (!gl.getShaderParameter(shader, gl.COMPILE_STATUS))
@@ -406,19 +418,14 @@ function garden(atlas, random) {
       throw Error(gl.getProgramInfoLog(prog));
     const vao = gl.createVertexArray();
     gl.bindVertexArray(vao);
-    let attr = gl.getAttribLocation(prog, "data");
+    const attr = gl.getAttribLocation(prog, "data");
     gl.bindBuffer(gl.ARRAY_BUFFER, gl.createBuffer());
     gl.bufferData(gl.ARRAY_BUFFER, new Float32Array(arr), gl.STATIC_DRAW);
     gl.enableVertexAttribArray(attr);
     gl.vertexAttribPointer(attr, 4, gl.FLOAT, false, 0, 0);
-
     if (indices) {
       gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER, gl.createBuffer());
-      gl.bufferData(
-        gl.ELEMENT_ARRAY_BUFFER,
-        new Uint32Array(indices),
-        gl.STATIC_DRAW,
-      );
+      gl.bufferData(gl.ELEMENT_ARRAY_BUFFER, new Uint32Array(indices), gl.STATIC_DRAW);
     }
     const time = gl.getUniformLocation(prog, "t");
     const debug = gl.getUniformLocation(prog, "debugMode");
@@ -441,29 +448,23 @@ function garden(atlas, random) {
       return layer;
     };
   }
-  const mesh = [],
-    indices = [];
+  const mesh = [], indices = [];
   for (let i = 0; i < 41; i++) {
-    const base = mesh.length / 4,
-      N = 108,
-      M = 72;
+    const base = mesh.length / 4, N = 108, M = 72;
     for (let y = 0; y <= M; y++)
       for (let x = 0; x <= N; x++) {
         mesh.push(i, (x * 2) / N - 1, y / M, 0);
         const k = base + x + y * (N + 1);
-        if (y && x)
-          indices.push(k, k - 1, k - N - 1, k - N - 1, k - 1, k - N - 2);
+        if (y && x) indices.push(k, k - 1, k - N - 1, k - N - 1, k - 1, k - N - 2);
       }
   }
   gl.enable(gl.DEPTH_TEST);
   const pixels = atlas.getContext("2d").getImageData(0, 0, 4096, 2304).data;
   const marks = [];
   for (let i = 0; i < 41; i++) {
-    const [nx, ny] =
-      i < 32 ? [10, 36] : i === 32 ? [91, 6] : i < 36 ? [12, 21] : [7, 9];
+    const [nx, ny] = i < 32 ? [10, 36] : i === 32 ? [91, 6] : i < 36 ? [12, 21] : [7, 9];
     for (let row = 0; row < ny; row++) {
-      const offset =
-        i === 21 && abs(row - 33) <= 1 ? 0.336 : 0.35 * sin(row * 29 + i * 73);
+      const offset = i === 21 && Math.abs(row - 33) <= 1 ? 0.336 : 0.35 * Math.sin(row * 29 + i * 73);
       for (let col = 0; col < nx; col++) {
         let id = ((row * nx + col + i * 433) * 37) % 143;
         if (id === 59) id = 132;
@@ -471,341 +472,177 @@ function garden(atlas, random) {
         const at = (id % 8) * 512 + Math.floor(id / 8) * 128 * 4096;
         const count = i < 32 ? (row === 35 ? 90 : 24) : i === 32 ? 19 : 37;
         for (let n = 0; n < count; n++) {
-          let x, y;
+          let x, y, tries = 0;
           do {
             x = Math.floor(512 * random());
             y = Math.floor(128 * random());
-          } while (pixels[4 * (at + 4096 * y + x) + 3] < 130);
-          let a = (col + (x + 0.5) / 512 - offset) / nx,
-            b = (row + (y + 0.5) / 128) / ny;
-          if (a >= 0 && a <= 1)
-            marks.push(i, 1 - 2 * (i < 32 ? a : b), i < 32 ? b : a, random());
+            tries++;
+          } while (tries < 64 && pixels[4 * (at + 4096 * y + x) + 3] < 130);
+          const a = (col + (x + 0.5) / 512 - offset) / nx;
+          const b = (row + (y + 0.5) / 128) / ny;
+          if (a >= 0 && a <= 1) marks.push(i, 1 - 2 * (i < 32 ? a : b), i < 32 ? b : a, random());
         }
       }
     }
   }
-  const base = pass(mesh, indices),
-    stars = pass(marks, null);
-  window.visibility = (t) => {
-    base(t, 2);
-    const bytes = new Uint8Array(1080 * 1920 * 4);
-    gl.readPixels(0, 0, 1080, 1920, gl.RGBA, gl.UNSIGNED_BYTE, bytes);
-    return bytes;
-  };
+  const base = pass(mesh, indices), stars = pass(marks, null);
   return (t, mode = 0) => {
     base(t, mode);
     if (!mode) stars(t, mode);
     return layer;
   };
 }
-</script>
-<script>
-// ---- film.js ----
-const W = 1080,
-  H = 1920,
-  L = 28,
-  canvas = document.querySelector("canvas"),
-  c = canvas.getContext("2d", { alpha: false });
+
+// ---- film.js + sky.js + titles.js ----
+const W = 1080, H = 1920, L = 28;
+const canvas = document.querySelector("canvas");
+const c = canvas.getContext("2d", { alpha: false });
 let seed = 143;
-const random = () =>
-  (seed = (Math.imul(seed, 1664525) + 1013904223) >>> 0) / 4294967296;
+const random = () => (seed = (Math.imul(seed, 1664525) + 1013904223) >>> 0) / 4294967296;
 function layer(w = W, h = H) {
   const a = document.createElement("canvas");
-  a.width = w;
-  a.height = h;
+  a.width = w; a.height = h;
   return a.getContext("2d");
 }
-const clamp = (x) => Math.min(1, Math.max(0, x)),
-  S = (a, b, t) => {
-    let x = clamp((t - a) / (b - a));
-    return x * x * (3 - 2 * x);
-  },
-  mix = (a, b, t) => a + (b - a) * t;
+const clamp = (x) => Math.min(1, Math.max(0, x));
+const S = (a, b, t) => { const x = clamp((t - a) / (b - a)); return x * x * (3 - 2 * x); };
+const mix = (a, b, t) => a + (b - a) * t;
 const { PI, sin, cos, abs, pow } = Math;
+
 const atlas = layer(8 * 512, 18 * 128);
 function lettering() {
   languages.forEach(([name, s], i) => {
-    let x = (i % 8) * 512 + 256,
-      y = Math.floor(i / 8) * 128 + 64;
+    const x = (i % 8) * 512 + 256, y = Math.floor(i / 8) * 128 + 64;
     atlas.font = "58px Georgia, serif";
     atlas.textAlign = "center";
     atlas.direction = /[\u0590-\u08ff]/.test(s) ? "rtl" : "ltr";
-    let m = atlas.measureText(s);
-    let size = Math.min(
-      85,
-      (58 * 468) / m.width,
-      (58 * 102) / (m.actualBoundingBoxAscent + m.actualBoundingBoxDescent),
-    );
+    const m0 = atlas.measureText(s);
+    const size = Math.min(85, (58 * 468) / Math.max(1, m0.width), (58 * 102) / Math.max(1, m0.actualBoundingBoxAscent + m0.actualBoundingBoxDescent));
     atlas.font = size + "px Georgia, serif";
-    m = atlas.measureText(s);
+    const m = atlas.measureText(s);
     atlas.fillStyle = "white";
-    atlas.fillText(
-      s,
-      x,
-      y + (m.actualBoundingBoxAscent - m.actualBoundingBoxDescent) / 2,
-    );
+    atlas.fillText(s, x, y + (m.actualBoundingBoxAscent - m.actualBoundingBoxDescent) / 2);
   });
 }
-const halo = layer(540, 960),
-  small = layer(180, 320);
+
+const halo = layer(540, 960), small = layer(180, 320);
 function glow(img) {
   c.save();
   c.drawImage(img, 0, 0);
-  halo.clearRect(0, 0, 540, 960);
-  halo.drawImage(img, 0, 0, 540, 960);
-  small.clearRect(0, 0, 180, 320);
-  small.drawImage(halo.canvas, 0, 0, 180, 320);
+  halo.clearRect(0, 0, 540, 960); halo.drawImage(img, 0, 0, 540, 960);
+  small.clearRect(0, 0, 180, 320); small.drawImage(halo.canvas, 0, 0, 180, 320);
   c.globalCompositeOperation = "lighter";
-  c.filter = "blur(5px)";
-  c.globalAlpha = 0.48;
-  c.drawImage(halo.canvas, 0, 0, W, H);
-  c.filter = "blur(30px)";
-  c.globalAlpha = 0.44;
-  c.drawImage(small.canvas, 0, 0, W, H);
+  c.filter = "blur(5px)"; c.globalAlpha = 0.48; c.drawImage(halo.canvas, 0, 0, W, H);
+  c.filter = "blur(30px)"; c.globalAlpha = 0.44; c.drawImage(small.canvas, 0, 0, W, H);
   c.restore();
 }
-async function init() {
-  await Promise.all(
-    ['100px "Instrument Serif"', 'italic 100px "Instrument Serif"'].map((f) =>
-      document.fonts.load(f),
-    ),
-  );
-  lettering();
-  let flower = (window.flower = garden(atlas.canvas, random));
-  const paint = (t) => {
-    air(t);
-    fairy(t, false);
-    glow(flower(t));
-    fairy(t, true);
-    titles(t);
-  };
-  window.frame = paint;
-  window.cover = () => {
-    air(3);
-    c.save();
-    c.translate(540, 1120);
-    c.scale(1.03, 1.03);
-    c.translate(-540, -960);
-    glow(flower(9.12));
-    c.restore();
-    c.save();
-    c.translate(0, 170);
-    intro(0.9);
-    c.restore();
-  };
-  window.draw = (t) => {
-    frame(t);
-    return canvas.toDataURL("image/jpeg", 0.97).split(",")[1];
-  };
-  if (!location.search.includes("render")) play();
-}
-window.addEventListener("load", init);
-function play() {
-  const start = performance.now();
-  function tick(now) {
-    frame(((now - start) / 1000) % L);
-    requestAnimationFrame(tick);
-  }
-  requestAnimationFrame(tick);
-}
-</script>
-<script>
-// ---- sky.js ----
-// Floating dust, diffraction spikes and luminous clouds.
+
 const sky = layer(540, 960);
 function night() {
   const a = sky.createImageData(540, 960);
   const n = Float32Array.from({ length: 65536 }, random);
   function noise(x, y) {
     const k = (Math.floor(x) & 255) + ((Math.floor(y) & 255) << 8);
-    let dx = S(0, 1, x - Math.floor(x)),
-      dy = S(0, 1, y - Math.floor(y));
-    return mix(
-      mix(n[k], n[(k + 1) & 65535], dx),
-      mix(n[(k + 256) & 65535], n[(k + 257) & 65535], dx),
-      dy,
-    );
+    const dx = S(0, 1, x - Math.floor(x)), dy = S(0, 1, y - Math.floor(y));
+    return mix(mix(n[k], n[(k + 1) & 65535], dx), mix(n[(k + 256) & 65535], n[(k + 257) & 65535], dx), dy);
   }
   for (let y = 0; y < 960; y++)
     for (let x = 0; x < 540; x++) {
-      let u = x / 540,
-        v = y / 960,
-        m = 0,
-        p = u * 4 + 7,
-        q = v * 5 - u * 3;
+      let u = x / 540, v = y / 960, m = 0, p = u * 4 + 7, q = v * 5 - u * 3;
       for (let j = 0; j < 8; j++) {
         m += pow(0.59, j) * (noise(p, q) - 0.43);
         [p, q] = [1.87 * p + 0.88 * q + 2, 0.88 * p - 1.87 * q + 3];
       }
-      const haze =
-        pow(0.5 + 0.5 * sin(4.5 * v + 3.7 * u + 2.1 * m + 1), 4) * 0.62 +
-        pow(0.5 + 0.5 * cos(7 * v - 4.2 * u + 2 * m), 6) * 0.4;
-      let cloud = (0.33 + abs(m)) * haze,
-        r = Math.exp(-((u - 0.5) ** 2 * 3 + (v - 0.5) ** 2 * 11)),
-        grain = random() * 2;
-      a.data.set(
-        [
-          6 + grain + cloud * (19 + 23 * v) + r * 21,
-          3 + grain + cloud * 11 + r * 5,
-          14 + grain + cloud * 40 + r * 16,
-          255,
-        ],
-        (y * 540 + x) * 4,
-      );
+      const haze = pow(0.5 + 0.5 * sin(4.5 * v + 3.7 * u + 2.1 * m + 1), 4) * 0.62 + pow(0.5 + 0.5 * cos(7 * v - 4.2 * u + 2 * m), 6) * 0.4;
+      const cloud = (0.33 + abs(m)) * haze;
+      const r = Math.exp(-((u - 0.5) ** 2 * 3 + (v - 0.5) ** 2 * 11));
+      const grain = random() * 2;
+      a.data.set([6 + grain + cloud * (19 + 23 * v) + r * 21, 3 + grain + cloud * 11 + r * 5, 14 + grain + cloud * 40 + r * 16, 255], (y * 540 + x) * 4);
     }
   sky.putImageData(a, 0, 0);
 }
 night();
-const stars = Array.from({ length: 1700 }, (_, i) => [
-  random() * 1320 - 660,
-  random() * 2200 - 1100,
-  random(),
-  random() * 6.283,
-  i % 6,
-]);
+
+const stars = Array.from({ length: 1700 }, (_, i) => [random() * 1320 - 660, random() * 2200 - 1100, random(), random() * 6.283, i % 6]);
 function gleam(g, x, y, r, rot = 0) {
-  g.save();
-  g.translate(x, y);
-  g.rotate(rot);
-  g.scale(r, r * 1.36);
-  g.beginPath();
-  g.moveTo(0, -1);
-  for (let j = 0; j < 4; j++) {
-    g.quadraticCurveTo(0.03, -0.036, 1, 0);
-    g.rotate(PI / 2);
-  }
-  g.fill();
-  g.restore();
+  g.save(); g.translate(x, y); g.rotate(rot); g.scale(r, r * 1.36); g.beginPath(); g.moveTo(0, -1);
+  for (let j = 0; j < 4; j++) { g.quadraticCurveTo(0.03, -0.036, 1, 0); g.rotate(PI / 2); }
+  g.fill(); g.restore();
 }
 function air(t) {
-  let d = S(13, 21, t),
-    shift = sin(t * 0.28) * 40;
+  const d = S(13, 21, t), shift = sin(t * 0.28) * 40;
   c.drawImage(sky.canvas, -55 + shift, -82 - t * 2, W + 110, H + 230);
-  c.save();
-  c.globalCompositeOperation = "lighter";
-  for (let [x0, y0, v, a, i] of stars) {
-    let k = 1 + v * (0.035 * t + 0.82 * d),
-      x = 540 + x0 * k + 48 * sin(t * 0.21 + a),
-      y = 960 + y0 * k - v * t * 10;
+  c.save(); c.globalCompositeOperation = "lighter";
+  for (const [x0, y0, v, a, i] of stars) {
+    const k = 1 + v * (0.035 * t + 0.82 * d), x = 540 + x0 * k + 48 * sin(t * 0.21 + a), y = 960 + y0 * k - v * t * 10;
     if (x < 0 || x > W || y < 0 || y > H) continue;
-    let flick = pow(0.5 + 0.5 * sin(a * 7 + t * (1 + v)), 4);
-    c.fillStyle = [
-      "#fff3ea",
-      "#ffd9c7",
-      "#ff9da2",
-      "#aca1ff",
-      "#ffe4ab",
-      "#a8eeff",
-    ][i];
+    const flick = pow(0.5 + 0.5 * sin(a * 7 + t * (1 + v)), 4);
+    c.fillStyle = ["#fff3ea", "#ffd9c7", "#ff9da2", "#aca1ff", "#ffe4ab", "#a8eeff"][i];
     c.globalAlpha = (0.15 + 0.85 * flick) * (0.18 + 0.75 * v);
-    if (v > 0.937) {
-      c.shadowColor = c.fillStyle;
-      c.shadowBlur = 13;
-      gleam(c, x, y, (3 + flick * 14) * k * 0.83, 0.22 * sin(a + t * 0.51));
-      c.shadowBlur = 0;
-    } else {
-      c.beginPath();
-      c.arc(x, y, 0.62 + v * v * 2, 0, PI * 2);
-      c.fill();
-    }
+    if (v > 0.937) { c.shadowColor = c.fillStyle; c.shadowBlur = 13; gleam(c, x, y, (3 + flick * 14) * k * 0.83, 0.22 * sin(a + t * 0.51)); c.shadowBlur = 0; }
+    else { c.beginPath(); c.arc(x, y, 0.62 + v * v * 2, 0, PI * 2); c.fill(); }
   }
   c.restore();
 }
-// A moving trail of gold dust weaves around the stem.
-const dots = Array.from({ length: 6400 }, () => [
-  random(),
-  random() + random() + random() - 1.5,
-  random(),
-  random(),
-]);
+const dots = Array.from({ length: 6400 }, () => [random(), random() + random() + random() - 1.5, random(), random()]);
 function fairy(t, front) {
   const on = S(-0.4, 0.81, t) * (1 - S(8, 11.5, t));
   if (!on) return;
-  c.save();
-  c.globalCompositeOperation = "lighter";
-  for (let [v, u, k, b] of dots) {
-    let a = v * 12 - t * 1.5 + 1.2;
+  c.save(); c.globalCompositeOperation = "lighter";
+  for (const [v, u, k, b] of dots) {
+    const a = v * 12 - t * 1.5 + 1.2;
     if (sin(a) > 0 !== front) continue;
-    let r =
-      (265 + 152 * S(2, 9, t)) * (0.62 + 0.45 * sin(v * 3.13)) +
-      u * (14 + b ** 4 * 145);
-    let x = 540 + r * cos(a),
-      y = 1770 - 1390 * v + (100 + 85 * v) * sin(a) + 28 * u;
-    let strength =
-      on *
-      pow(sin(v * PI), 0.74) *
-      (0.25 + 0.75 * pow(0.5 + 0.5 * cos(t * 3.6 + k * 110), 4)) *
-      (front ? 0.92 : 0.62);
+    const r = (265 + 152 * S(2, 9, t)) * (0.62 + 0.45 * sin(v * 3.13)) + u * (14 + b ** 4 * 145);
+    const x = 540 + r * cos(a), y = 1770 - 1390 * v + (100 + 85 * v) * sin(a) + 28 * u;
+    const strength = on * pow(sin(v * PI), 0.74) * (0.25 + 0.75 * pow(0.5 + 0.5 * cos(t * 3.6 + k * 110), 4)) * (front ? 0.92 : 0.62);
     c.globalAlpha = strength;
     c.fillStyle = k > 0.52 ? "#ffcd7f" : "#ff85ad";
-    let size = 1 + b * 2;
+    const size = 1 + b * 2;
     if (k > 0.994) gleam(c, x, y, 4 + 11 * strength, 0.15);
     else c.fillRect(x, y, size, size);
   }
   c.restore();
 }
-</script>
-<script>
-// ---- titles.js ----
-const cream = "#fff4e5",
-  blush = "#ffacbd";
-function words(
-  s,
-  x,
-  y,
-  font,
-  color = cream,
-  strength = 1,
-  spacing = 0,
-  maxWidth = 950,
-) {
+
+const cream = "#fff4e5", blush = "#ffacbd";
+function words(s, x, y, font, color = cream, strength = 1, spacing = 0, maxWidth = 950) {
   if (strength <= 0) return;
-  c.save();
-  c.textAlign = "center";
-  c.font = font;
-  c.letterSpacing = spacing + "px";
-  c.fillStyle = color;
-  c.globalAlpha = clamp(strength);
-  c.shadowColor = "#ef548ca1";
-  c.shadowBlur = 18;
-  c.fillText(s, x, y, maxWidth);
-  c.restore();
+  c.save(); c.textAlign = "center"; c.font = font; c.letterSpacing = spacing + "px"; c.fillStyle = color;
+  c.globalAlpha = clamp(strength); c.shadowColor = "#ef548ca1"; c.shadowBlur = 18;
+  c.fillText(s, x, y, maxWidth); c.restore();
 }
 function intro(t) {
-  let a = 1 - S(3.29, 3.92, t);
+  const a = 1 - S(3.29, 3.92, t);
   const shade = c.createLinearGradient(0, 0, 0, 584);
-  shade.addColorStop(0, "#0a061355");
-  shade.addColorStop(0.78, "#0a051757");
-  shade.addColorStop(1, "#0d071800");
-  c.save();
-  c.globalAlpha = a;
-  c.fillStyle = shade;
-  c.fillRect(0, 0, W, 584);
-  c.restore();
-  c.save();
-  c.globalAlpha = a;
-  c.translate(540, 295 - 5 * t);
-  c.scale(0.96 + 0.018 * t, 0.96 + 0.018 * t);
-  c.translate(-540, -295);
-  let v = -18 + S(0.0, 0.82, t) * 18;
-  c.fillStyle = "#ffb48e";
-  gleam(c, 425, 165 + v, 9, 0.07 * t);
-  gleam(c, 655, 165 + v, 9, 0.07 * t);
+  shade.addColorStop(0, "#0a061355"); shade.addColorStop(0.78, "#0a051757"); shade.addColorStop(1, "#0d071800");
+  c.save(); c.globalAlpha = a; c.fillStyle = shade; c.fillRect(0, 0, W, 584); c.restore();
+  c.save(); c.globalAlpha = a; c.translate(540, 295 - 5 * t); c.scale(0.96 + 0.018 * t, 0.96 + 0.018 * t); c.translate(-540, -295);
+  const v = -18 + S(0.0, 0.82, t) * 18;
+  c.fillStyle = "#ffb48e"; gleam(c, 425, 165 + v, 9, 0.07 * t); gleam(c, 655, 165 + v, 9, 0.07 * t);
   words("POV", 545, 177 + v, "bold 32px Arial", blush, a, 11);
-  words(
-    "I coded you a rose that says",
-    540,
-    272 + v,
-    '76px "Instrument Serif", Georgia, serif',
-    cream,
-    a,
-  );
+  words("I coded you a rose that says", 540, 272 + v, '76px "Instrument Serif", Georgia, serif', cream, a);
   words("“I love you”", 540, 409 + v, 'italic 148px "Instrument Serif", Georgia, serif', "#ffc7ce", a);
   words("in 143 languages.", 540, 502 + v, '76px "Instrument Serif", Georgia, serif', cream, a);
   c.restore();
 }
-function titles(t) {
-  if (t < 3.92) intro(t);
+function titles(t) { if (t < 3.92) intro(t); }
+
+async function init() {
+  try {
+    await Promise.race([
+      Promise.all(['100px "Instrument Serif"', 'italic 100px "Instrument Serif"'].map((f) => document.fonts.load(f))),
+      new Promise((r) => setTimeout(r, 2500)),
+    ]);
+    lettering();
+    const flower = garden(atlas.canvas, random);
+    const paint = (t) => { air(t); fairy(t, false); glow(flower(t)); fairy(t, true); titles(t); };
+    const start = performance.now();
+    const tick = (now) => { paint(((now - start) / 1000) % L); requestAnimationFrame(tick); };
+    requestAnimationFrame(tick);
+  } catch (err) {
+    showError(`Failed to initialize rose:\n${err?.message || err}`);
+  }
 }
+window.addEventListener("load", init);
 </script>
 </html>
